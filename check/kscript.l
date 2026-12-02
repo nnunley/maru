@@ -111,6 +111,13 @@ for i in [0...10] by 5 total := total + i
 	(map (lambda (src) (let ((m (kscript-parse-method src))) (list (car m) (cadr m) (car (caddr m)))))
 	     '("delete = () ->\n\tx := 1\n" "startsWith = (v) ->\n\tthis.y = v\n"))
 	'((assign delete fn) (assign startsWith fn)))
+;; three forms KSWorld's methods use as KSCompiler compiles them: x++ (x := x + 1, answering the old x), new Array(),
+;; and var a, b declaring each
+(expect "x++ and x-- answer the old value; new Array() is empty; var a, b declares both"
+	(list (let ((b (box-of "x := 5\ny := x++\nz := x--\n"))) (list (ks-val b 'x) (ks-val b 'y) (ks-val b 'z)))
+	      (ks-run "new Array().size()")
+	      (let ((b (box-of "f := (p) ->\n\tvar a, c\n\ta := p\n\tc := 2\n\treturn a + c\nr := f(1)\n"))) (list (ks-val b 'r) (ks-val b 'a) (ks-val b 'c))))
+	'((5 5 6) 0 (3 () ())))
 (expect "an empty array: size 0, isEmpty, and true as a test"
 	(list (ks-run "[].size()") (ks-truthy? (ks-run "[].isEmpty()")) (ks-run "if [] then 1 else 2") (ks-run "if nil then 1 else 2"))
 	'(0 t 1 2))
