@@ -104,6 +104,8 @@ for i in [0...10] by 5 total := total + i
 (expect "for over [0 .. n] runs n times" (ks-val (box-of "total := 0\nfor i in [0 .. 4] total := total + 1\n") 'total) 4)
 (expect "a comprehension is an array" (let ((a (ks-run "[x * 2 for x in [1, 2, 3] when x > 1]"))) (and (array? a) (array->list a))) '(4 6))
 (expect "an index counts from 0" (ks-run "[10, 20, 30][1]") 20)
+;; a dictionary's keys may be numbers, as KSWorld writes a gradient's stops: {0: Color.transparent(), 1: c}
+(expect "a dictionary with number keys, over lines" (ks-run "{0: 10,\n\t1: 20, 0.5: 15}") '((0 . 10) (1 . 20) (0.5 . 15)))
 (expect "an empty array: size 0, isEmpty, and true as a test"
 	(list (ks-run "[].size()") (ks-truthy? (ks-run "[].isEmpty()")) (ks-run "if [] then 1 else 2") (ks-run "if nil then 1 else 2"))
 	'(0 t 1 2))
