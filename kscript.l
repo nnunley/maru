@@ -707,6 +707,13 @@
 		  (set found it) (set done 1)))
 	      (set items (cdr items)))
 	    found))
+	 ((= op 'post)		; x++ as KSCompiler compiles it: x := x + 1, answering x as it was
+	  (let ((old (ks-stream-curr (ks-eval (caddr exp) env this))))
+	    (ks-eval `(assign ,(caddr exp) (,(cadr exp) ,(caddr exp) 1)) env this)
+	    old))
+	 ((= op 'new)		; new Array(), all KSWorld's sources make with new
+	  (or (and (= 'Array (cadr exp)) (not (cddr exp))) (error "new: only new Array() is known, not " exp))
+	  (array))
 	 ((= op 'begin)
 	  (let ((res ()) (stmts (cdr exp)))
 	    (while (and stmts (not (ks-return? res)))

@@ -48,6 +48,7 @@ primary		= "..." _							-> 'ellipsis
 										-> `(list-comp ,e ,v ,col ,(car w))
 		| "["_ arglist:a "]"_						-> `(list ,@a)
 		| "{"_ dictpairs:p "}"_						-> `(dict ,@p)
+		| "new" wb anyident:n "("_ arglist:a ")"_			-> `(new ,n ,@a)	# new Array()
 		| number
 		| string
 		| sglstring
@@ -58,6 +59,8 @@ suffix		= primary:a ( "."_ anyident:m "("_ arglist:b ")"_		-> `(send ,a ,m ,@b) 
 			    | "."_ anyident:f					-> `(field ,a ,f) :a
 			    | "["_ expr:i "]"_					-> `(index ,a ,i) :a
 			    | "("_ arglist:b ")"_				-> `(call ,a ,@b) :a
+			    | "++"_						-> `(post + ,a) :a	# x++, x--: the old value
+			    | "--"_						-> `(post - ,a) :a
 			    | prime						-> `(lag ,a) :a
 			    )*							-> a
 		;
@@ -102,7 +105,8 @@ expr		= suffix:a assignop:o _ expr:b					-> `(,o ,a ,b)
 
 expression	= expr ;
 
-stmt		= "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
+stmt		= "var" wb ident:v ("," _ ident)+:vs			-> `(begin (var ,v ()) ,@(map (lambda (n) `(var ,n ())) vs))	# var a, b
+		| "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
 		| (-> (ks-indent self)):c "for" wb ident:v "in" wb expr:col
 		  ("by" wb expr)?:step {ifbranch c}:b				-> `(for-in ,v ,col ,(car step) ,b)
 		| "delete" wb suffix:x						-> `(delete ,x)
