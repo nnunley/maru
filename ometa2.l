@@ -10,11 +10,13 @@
 ;;; OMeta2's own rules (anything, empty, end, exactly, token, spaces ...) are Maru's PEG's or in <ometa2-base>.
 (require "ksworld-source.l")
 (require "source-parser.l")
-(define-function ometa2-fold-push (terms)	; empty(x) then rule(args), maybe bound, is rule(args, x)
+(define-function ometa2-rule-term? (x)	; rule(args), maybe bound
+  (and (pair? x) (or (= 'match-rule (car x)) (and (= 'assign-result (car x)) (pair? (caddr x)) (= 'match-rule (car (caddr x)))))))
+(define-function ometa2-fold-push (terms)	; empty(x) then rule(args), maybe bound, is rule(args, x); before anything else it stays
   (let ((out ()))
     (while terms
       (let ((t (car terms)) (next (cadr terms)))
-	(if (and (pair? t) (= 'ometa2-push (car t)) next)
+	(if (and (pair? t) (= 'ometa2-push (car t)) (ometa2-rule-term? next))
 	    (let () (push out (if (= 'assign-result (car next))
 				  `(assign-result ,(cadr next) (match-rule ,@(cdr (caddr next)) ,@(cdr t)))
 				`(match-rule ,@(cdr next) ,@(cdr t))))
@@ -66,6 +68,19 @@
 	((= 'ometa2-exactly (car x))	; a string is equal, not the same object, so in a tree: an element, then equal to it
 	 (if text? `(match-string ,(cadr x))
 	   `(match-all (assign-result ometa2-element (match-any)) (peek-expr (equal ometa2-element ,(cadr x))))))
+	((= 'ometa2-seq (car x))	; OMeta2's seq: each character in turn, no spaces skipped, answering the string
+	 (let ((cs ()))
+	   (for (i 0 (string-length (cadr x))) (push cs (ometa2-finish `(ometa2-char ,(string-at (cadr x) i)) names ivars classvars text?)))
+	   `(match-all ,@(list-reverse! cs) (result-expr ,(cadr x)))))
+	((= 'ometa2-foreign (car x))	; Class.rule(args): its value, unless it failed
+	 `(match-all (assign-result ometa2-value
+				    (result-expr (ometa2-foreign ',(cadr x) ',(caddr x)
+								 (list ,@(map (lambda (a) (ometa2-finish a names ivars classvars text?)) (cdddr x))))))
+		     (peek-expr (not (= ometa2-value 'ometa2-failed)))
+		     (result-expr ometa2-value)))
+	((= 'ometa2-push (car x))	; empty(x) before a term that isn't a rule: x pushed back onto a tree's input
+	 (if text? (error "OMeta2: empty(...) before " x " pushes onto text, which holds only its characters")
+	   `(peek-expr (ometa2-push-input self (list ,@(map (lambda (a) (ometa2-finish a names ivars classvars text?)) (cdr x)))))))
 	((= 'quote (car x)) x)
 	((or (= 'match-zero-more (car x)) (= 'match-one-more (car x)))	; a repetition's value is a collection, an array, as OMeta2's
 	 `(match-all (assign-result ometa2-many (,(car x) ,(ometa2-finish (cadr x) names ivars classvars text?)))
@@ -77,6 +92,9 @@
 	 (let* ((r (<text-parser>-result p)) (names (ometa2-names (cadr r) (caddr r))))
 	   (list (car r) (ometa2-finish (cadr r) names ivars classvars text?) (caddr r))))))
 
+(define-function ometa2-push-input (p values)	; values ahead of p's input, as a call's arguments are (source-parser.l)
+  (set (<source-parser>-position p) (source-parser-arguments (<source-parser>-source p) values (<source-parser>-position p)))
+  1)
 (define-function ometa2-rule-method (rule text?)	; made in a function so each closes over its own rule (on eval, a loop's
   (lambda (recv args env this)				; closures share its variables)
     (if (apply (if text? text-parser-invoke-rule source-parser-invoke-args) (cons rule (cons (eval (concat-symbol '$ rule)) (cons *ometa2-parser* args))))
@@ -99,14 +117,22 @@
       ;; and, as in OMeta2, each rule a method of its class: applied on the parser running, self apply: #r withArgs: {...}
       (list-do r rules (ks-method class (car r) (ometa2-rule-method (car r) text?))))))
 
-(define-function ometa2-match (class rule input args)	; class match: input with: #rule withArgs: args
-  (let* ((host (ks-send (ks-class-named class) 'new () () ()))
-	 (g (eval (ometa2-grammar-name class)))
-	 (p (if (string? input) (text-parser-for-on g input) (source-parser-for g (list input))))
-	 (saved-host *ometa2-host*) (saved-parser *ometa2-parser*))
+(define-function ometa2-try (class rule p args text?)	; class's rule on parser p: its result, or ometa2-failed
+  (let ((host (ks-send (ks-class-named class) 'new () () ()))
+	(saved-host *ometa2-host*) (saved-parser *ometa2-parser*))
     (set *ometa2-host* host) (set *ometa2-parser* p)
     (unwind-protect	; however the match ends, the grammar and parser running before it are running again
-	(let ((ok (apply (if (string? input) text-parser-invoke-rule source-parser-invoke-args)
-			 (cons rule (cons (eval (concat-symbol '$ rule)) (cons p args))))))
-	  (if ok (if (string? input) (<text-parser>-result p) (<source-parser>-result p)) (error "OMeta2: " class " didn't match " rule)))
+	(if (apply (if text? text-parser-invoke-rule source-parser-invoke-args) (cons rule (cons (eval (concat-symbol '$ rule)) (cons p args))))
+	    (if text? (<text-parser>-result p) (<source-parser>-result p))
+	  'ometa2-failed)
       (set *ometa2-host* saved-host) (set *ometa2-parser* saved-parser))))
+(define-function ometa2-match (class rule input args)	; class match: input with: #rule withArgs: args
+  (let* ((g (eval (ometa2-grammar-name class)))
+	 (r (ometa2-try class rule (if (string? input) (text-parser-for-on g input) (source-parser-for g (list input))) args (string? input))))
+    (if (= r 'ometa2-failed) (error "OMeta2: " class " didn't match " rule) r)))
+;; Class.rule(args) in a rule, OMeta2's foreign rule: Class's rule on a tree of its own whose input is its arguments alone.
+;; In OMeta2 it would go on to the caller's input after them; every one KSWorld writes (KSCompiler's
+;; KSBreakFinder.hasBreak(s)) reads only its argument
+(define-function ometa2-foreign (class rule args)
+  (ometa2-load-class class ())
+  (ometa2-try class rule (source-parser-for (eval (ometa2-grammar-name class)) ()) args ()))

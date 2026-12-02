@@ -12,6 +12,36 @@
 	  (text-parser-invoke-rule 'rule $rule p) (<text-parser>-result p))
 	'(var (match-all (assign-result src (match-any)) (assign-result v (match-any)) (result-expr (smalltalk "{#quoted. #(). {#var. src. v}}"))) (extraDep)))
 
+;; every rule KSWorld's OMeta2 classes write reads: a method ksworld-source.l reads no tree for is a rule, and one ometa2.g
+;; can't read was dropped from its grammar without a word (``if'', Class.rule(args) and _ were, in 26 rules)
+;; ksworld/ is Frank's image as it was, so its OMeta2 subclasses are these (the parsers read text, the rest trees)
+(let ((dropped ()))
+  (list-do class '(KSParser KSParser2 KSODFFormulaParser KSCompiler KSQuoteTranslator KSQuoteTranslator2 KSReturnVisitor
+		   KSReturnVisitor2 KSDeclVisitor KSVariableAttributor2 KSQuoteAttributor KSQuoteAttributor2 KSBlockSimplifier KSBreakFinder)
+    (let* ((path (concat-strings "ksworld/" (symbol->string class) ".st")) (def (ks-source-class-of path))
+	   (ivars (map symbol->string (caddr def))) (cvs (ks-source-classvars path)) (text? (member? class '(KSParser KSParser2 KSODFFormulaParser))))
+      (or (= 'OMeta2 (cadr def)) (push dropped (list class 'is-not-OMeta2)))
+      (list-do m (ks-source-methods path)
+	(and (= 'instance (<ks-source-method>-side m)) (not (<ks-source-method>-tree m))
+	     (not (ometa2-rule (<ks-source-method>-source m) ivars cvs text?))
+	     (push dropped (list class (<ks-source-method>-selector m)))))))
+  (expect "every OMeta2 rule in ksworld/ reads" dropped ()))
+
+;; ``abc'' is OMeta2's seq: those characters, no spaces skipped first, answering the string
+(tpeg-define '(<ometa-seq-test> <text-parser> ()) (list (ometa2-rule "kw = ``min'' | ``max''" () () 1)))
+(expect "``min'' matches its characters and answers them"
+	(let ((p (text-parser-for-on <ometa-seq-test> "max"))) (and (text-parser-invoke-rule 'kw $kw p) (<text-parser>-result p))) "max")
+(expect "but not after a space"
+	(text-parser-invoke-rule 'kw $kw (text-parser-for-on <ometa-seq-test> " max")) ())
+
+;; Class.rule(args), a foreign rule, as KSCompiler asks KSBreakFinder.hasBreak(s): whether a loop's body breaks out of it.
+;; hasBreak pushes its argument back (empty(tree)) before a choice, not a rule, and matches the rest with _
+(define-function braced (x) (if (pair? x) (list->array (map braced x)) x))	; OMeta2's trees are brace arrays
+(expect "hasBreak, on a break, one inside a send, one inside a loop of its own, and none"
+	(map (lambda (tree) (ometa2-foreign 'KSBreakFinder 'hasBreak (list (braced tree))))
+	     '((break "") (begin "" (send "" foo (break ""))) (while "" (var "c" c) (break "")) (var "x" x)))
+	'(t t () ()))
+
 ;; KSQuoteAttributor2 marks the nodes inside a stream expression that make streams: a send, a call, a field reference, and
 ;; a list holding one; the stream expression's own call and what holds no stream it leaves alone
 (ometa2-load-class 'KSQuoteAttributor2 ())
