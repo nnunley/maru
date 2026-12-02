@@ -118,3 +118,7 @@ stmt		= "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
 suite :c	= (&-> (> (ks-indent self) c) stmt)+ ;
 
 program		= _ stmt*:s (!. ~"statement")					-> s ;
+# a KScript method as KSWorld's sources keep it, "selector = (PARAMS) -> BODY": the selector is any name, reserved or not
+# (KSBox's delete, KSEventStream's startsWith)
+method		= _ (anyident ~"selector"):n ("=" !"=" ~"=") _ (expr ~"expression"):f (!. ~"end of method")
+										-> `(assign ,n ,f) ;
