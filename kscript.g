@@ -23,7 +23,7 @@ ident		= !reserved idpart:x _						-> x ;
 anyident	= idpart:x _							-> x ;
 
 paramlist	= ident?:a ("," _ ident)*:b					-> `(,@a ,@b) ;
-dictpair	= (anyident | string | sglstring):k (":" | "->") _ expr:v	-> (list k v) ;
+dictpair	= (anyident | string | sglstring | number):k (":" | "->") _ expr:v	-> (list k v) ;	# {0: c0, 1: c1}, a gradient's stops
 dictpairs	= dictpair?:a (("," | ".") _ dictpair)*:b			-> `(,@a ,@b) ;
 
 symbolname	= "'" (!"'" .)* $:x "'" _					-> (string->symbol x) ;
