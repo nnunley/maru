@@ -450,6 +450,15 @@
 
 (define-function ks-elements (v)	; what a for, a comprehension or anyE walks: an array's, a list's or a box's elements
   (cond ((array? v) (array->list v)) ((ks-object? v) (ks-items v)) ((pair? v) v) (else ())))
+;; a for-of's pairs: a dictionary literal's (an association list, as {a: 1} evaluates), or an object's or a Dictionary's
+;; entries in the order they were put, not the attributes a document kept with them (:ref, :__type__ ...); anything else
+;; has no keys to walk, and saying so beats walking nothing
+(define-function ks-keys-and-values (obj)
+  (let ((table (ks-table obj)) (out ()))
+    (cond (table (hash-do table (lambda (k v) (or (and (symbol? k) (= ?: (string-at (symbol->string k) 0))) (push out (cons k v)))))
+		 (list-reverse! out))
+	  ((and (pair? obj) (pair? (car obj))) obj)
+	  (else (error "for k, v of: " obj " has no keys and values")))))
 (define-function ks-index (obj idx)
   (cond ((and (array? obj) (number? idx))	; counting from 0
 	 (let ((k (if (double? idx) (double->long idx) idx)))
@@ -779,6 +788,11 @@
 	      (list-do it items
 		(let ((sub-env (cons (cons vname it) env)))
 		  (set res (ks-eval body sub-env this)))))
+	    res))
+	 ((= op 'for-of)	; for k, v of obj: KSCompiler's obj keysAndValuesDo: [:k :v | ...], over an object's named values
+	  (let ((kname (cadr exp)) (vname (caddr exp)) (body (car (cddddr exp))) (res ()))
+	    (list-do kv (ks-keys-and-values (ks-stream-curr (ks-eval (cadddr exp) env this)))
+	      (set res (ks-eval body (cons (cons kname (car kv)) (cons (cons vname (cdr kv)) env)) this)))
 	    res))
 	 ((= op 'delete)
 	  (let ((target (cadr exp)))
