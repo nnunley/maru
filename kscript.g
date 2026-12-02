@@ -105,6 +105,8 @@ expression	= expr ;
 stmt		= "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
 		| (-> (ks-indent self)):c "for" wb ident:v "in" wb expr:col
 		  ("by" wb expr)?:step {ifbranch c}:b				-> `(for-in ,v ,col ,(car step) ,b)
+		| (-> (ks-indent self)):c "for" wb ident:k "," _ ident:v "of" wb expr:obj
+		  {ifbranch c}:b						-> `(for-of ,k ,v ,obj ,b)
 		| "delete" wb suffix:x						-> `(delete ,x)
 		| "return" !idpart hs ( (eol | &")" | !.) _			-> '(return nil)
 				      | _ expr:e				-> `(return ,e)

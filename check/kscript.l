@@ -105,6 +105,13 @@ for i in [0...10] by 5 total := total + i
 (expect "for, a comprehension and a detect over an array"
 	(list (ks-val (box-of "total := 0\nfor i in [1, 2, 3] total := total + i\n") 'total) (ks-run "(x in [1, 2, 3] when x > 1)"))
 	'(6 2))
+;; for k, v of obj is KSCompiler's obj keysAndValuesDo: [:k :v | ...], which six of KSWorld's methods loop with (KSCircuitEditor's
+;; variables among them); a dictionary's entries and an object's named values come in the order they were put
+(expect "for k, v of a dictionary and of an object, in order"
+	(list (let ((b (box-of "n := 0\nsum := 0\nd := {a: 1, b: 2, c: 3}\nfor k, v of d\n  n := n + 1\n  sum := sum + v\n  last := k\n")))
+		(list (ks-val b 'n) (ks-val b 'sum) (ks-val b 'last)))
+	      (let ((b (box-of "x := 1\ny := 2\nfor k, v of this\n  seen := k\n"))) (ks-keys-and-values b)))
+	'((3 6 c) ((x . 1) (y . 2) (seen . y))))
 (expect "first, second, copy and sort of an array"
 	(list (ks-run "[3, 1, 2].first()") (ks-run "[3, 1, 2].second()") (array->list (ks-run "[3, 1, 2].copy()")) (array->list (ks-run "[3, 1, 2].sort()")))
 	'(3 1 (3 1 2) (1 2 3)))
