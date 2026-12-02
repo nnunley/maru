@@ -34,6 +34,9 @@
 (define-function kscript-parse (text)
   (parse-string <kscript> $program text))
 
+(define-function kscript-parse-method (text)	; (assign SELECTOR (fn PARAMS BODY...)), one method of a class's source
+  (parse-string <kscript> $method text))
+
 (define-function kscript-read (path)
   (parse-file <kscript> $program path))
 
