@@ -17,3 +17,4 @@ verbosity +1 %checked in boot.l and boot2.l alike, a clone between the two boots
 verbosity -1 check.l's native_nile case, cpu-hundredths and nile-inputs (factored out of nile-build): forms neither flagged nor cloned dilute the verbose share
 erosion -1 an index as a dependency (kscript.l): the field's case moved into ks-collect-slot-dep, shared with index, and ks-collect-deps sheds its mass
 verbosity -1 review of an object's [k]: chains read once, by ks-read-chains, and ks-chain-end walks a chain of any length
+verbosity +1 a stream's sends on today's main: the verbosity -1 above was measured against the main #29 was opened on, and against this one the chain reading doesn't move the per mille
