@@ -23,7 +23,7 @@ ident		= !reserved idpart:x _						-> x ;
 anyident	= idpart:x _							-> x ;
 
 paramlist	= ident?:a ("," _ ident)*:b					-> `(,@a ,@b) ;
-dictpair	= (anyident | string | sglstring):k (":" | "->") _ expr:v	-> (list k v) ;
+dictpair	= (anyident | string | sglstring | number):k (":" | "->") _ expr:v	-> (list k v) ;	# {0: c0, 1: c1}, a gradient's stops
 dictpairs	= dictpair?:a (("," | ".") _ dictpair)*:b			-> `(,@a ,@b) ;
 
 symbolname	= "'" (!"'" .)* $:x "'" _					-> (string->symbol x) ;
@@ -44,10 +44,12 @@ primary		= "..." _							-> 'ellipsis
 										-> `(detect-comp ,v ,col ,(car w))
 		| "("_ expr:e ")"_						-> e
 		| "["_ expr:a "..."_ expr:b "]"_				-> `(range ,a ,b)
+		| "["_ expr:a ".."_ expr:b "]"_				-> `(range ,a (- ,b 1) 1)	# KSCompiler's rangeE, b to: e - 1
 		| "["_ expr:e "for" wb ident:v "in" wb expr:col ("when" wb expr)?:w "]"_
 										-> `(list-comp ,e ,v ,col ,(car w))
 		| "["_ arglist:a "]"_						-> `(list ,@a)
 		| "{"_ dictpairs:p "}"_						-> `(dict ,@p)
+		| "new" wb anyident:n "("_ arglist:a ")"_			-> `(new ,n ,@a)	# new Array()
 		| number
 		| string
 		| sglstring
@@ -58,6 +60,8 @@ suffix		= primary:a ( "."_ anyident:m "("_ arglist:b ")"_		-> `(send ,a ,m ,@b) 
 			    | "."_ anyident:f					-> `(field ,a ,f) :a
 			    | "["_ expr:i "]"_					-> `(index ,a ,i) :a
 			    | "("_ arglist:b ")"_				-> `(call ,a ,@b) :a
+			    | "++"_						-> `(post + ,a) :a	# x++, x--: the old value
+			    | "--"_						-> `(post - ,a) :a
 			    | prime						-> `(lag ,a) :a
 			    )*							-> a
 		;
@@ -102,9 +106,12 @@ expr		= suffix:a assignop:o _ expr:b					-> `(,o ,a ,b)
 
 expression	= expr ;
 
-stmt		= "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
+stmt		= "var" wb ident:v ("," _ ident)+:vs			-> `(begin (var ,v ()) ,@(map (lambda (n) `(var ,n ())) vs))	# var a, b
+		| "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
 		| (-> (ks-indent self)):c "for" wb ident:v "in" wb expr:col
 		  ("by" wb expr)?:step {ifbranch c}:b				-> `(for-in ,v ,col ,(car step) ,b)
+		| (-> (ks-indent self)):c "for" wb ident:k "," _ ident:v "of" wb expr:obj
+		  {ifbranch c}:b						-> `(for-of ,k ,v ,obj ,b)
 		| "delete" wb suffix:x						-> `(delete ,x)
 		| "return" !idpart hs ( (eol | &")" | !.) _			-> '(return nil)
 				      | _ expr:e				-> `(return ,e)
@@ -115,3 +122,7 @@ stmt		= "var" wb ident:v ((":=" | "=" !"=") _ expr)?:e		-> `(var ,v ,(car e))
 suite :c	= (&-> (> (ks-indent self) c) stmt)+ ;
 
 program		= _ stmt*:s (!. ~"statement")					-> s ;
+# a KScript method as KSWorld's sources keep it, "selector = (PARAMS) -> BODY": the selector is any name, reserved or not
+# (KSBox's delete, KSEventStream's startsWith)
+method		= _ (anyident ~"selector"):n ("=" !"=" ~"=") _ (expr ~"expression"):f (!. ~"end of method")
+										-> `(assign ,n ,f) ;

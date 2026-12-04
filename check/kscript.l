@@ -97,14 +97,40 @@ for i in [0...10] by 5 total := total + i
 (let ((a (ks-run "[1, 2, 3]")))
   (expect "a literal is an array" (and (array? a) (array->list a)) '(1 2 3)))
 (expect "a range is an array" (let ((a (ks-run "[1...3]"))) (and (array? a) (array->list a))) '(1 2 3))
+;; [b .. e] stops before e, as KSCompiler compiles it (b to: e - 1 do:): the form KSWorld's own methods loop with
+(expect "[b .. e] stops before e, and is empty when e is b"
+	(list (array->list (ks-run "[0 .. 3]")) (array->list (ks-run "[0..3]")) (ks-run "[2 .. 2].size()"))
+	'((0 1 2) (0 1 2) 0))
+(expect "for over [0 .. n] runs n times" (ks-val (box-of "total := 0\nfor i in [0 .. 4] total := total + 1\n") 'total) 4)
 (expect "a comprehension is an array" (let ((a (ks-run "[x * 2 for x in [1, 2, 3] when x > 1]"))) (and (array? a) (array->list a))) '(4 6))
 (expect "an index counts from 0" (ks-run "[10, 20, 30][1]") 20)
+;; a dictionary's keys may be numbers, as KSWorld writes a gradient's stops: {0: Color.transparent(), 1: c}
+(expect "a dictionary with number keys, over lines" (ks-run "{0: 10,\n\t1: 20, 0.5: 15}") '((0 . 10) (1 . 20) (0.5 . 15)))
+;; a method's selector is any name, reserved or not, as KSBox's delete and KSEventStream's startsWith are
+(expect "a method named delete, and one named startsWith"
+	(map (lambda (src) (let ((m (kscript-parse-method src))) (list (car m) (cadr m) (car (caddr m)))))
+	     '("delete = () ->\n\tx := 1\n" "startsWith = (v) ->\n\tthis.y = v\n"))
+	'((assign delete fn) (assign startsWith fn)))
+;; three forms KSWorld's methods use as KSCompiler compiles them: x++ (x := x + 1, answering the old x), new Array(),
+;; and var a, b declaring each
+(expect "x++ and x-- answer the old value; new Array() is empty; var a, b declares both"
+	(list (let ((b (box-of "x := 5\ny := x++\nz := x--\n"))) (list (ks-val b 'x) (ks-val b 'y) (ks-val b 'z)))
+	      (ks-run "new Array().size()")
+	      (let ((b (box-of "f := (p) ->\n\tvar a, c\n\ta := p\n\tc := 2\n\treturn a + c\nr := f(1)\n"))) (list (ks-val b 'r) (ks-val b 'a) (ks-val b 'c))))
+	'((5 5 6) 0 (3 () ())))
 (expect "an empty array: size 0, isEmpty, and true as a test"
 	(list (ks-run "[].size()") (ks-truthy? (ks-run "[].isEmpty()")) (ks-run "if [] then 1 else 2") (ks-run "if nil then 1 else 2"))
 	'(0 t 1 2))
 (expect "for, a comprehension and a detect over an array"
 	(list (ks-val (box-of "total := 0\nfor i in [1, 2, 3] total := total + i\n") 'total) (ks-run "(x in [1, 2, 3] when x > 1)"))
 	'(6 2))
+;; for k, v of obj is KSCompiler's obj keysAndValuesDo: [:k :v | ...], which six of KSWorld's methods loop with (KSCircuitEditor's
+;; variables among them); a dictionary's entries and an object's named values come in the order they were put
+(expect "for k, v of a dictionary and of an object, in order"
+	(list (let ((b (box-of "n := 0\nsum := 0\nd := {a: 1, b: 2, c: 3}\nfor k, v of d\n  n := n + 1\n  sum := sum + v\n  last := k\n")))
+		(list (ks-val b 'n) (ks-val b 'sum) (ks-val b 'last)))
+	      (let ((b (box-of "x := 1\ny := 2\nfor k, v of this\n  seen := k\n"))) (ks-keys-and-values b)))
+	'((3 6 c) ((x . 1) (y . 2) (seen . y))))
 (expect "first, second, copy and sort of an array"
 	(list (ks-run "[3, 1, 2].first()") (ks-run "[3, 1, 2].second()") (array->list (ks-run "[3, 1, 2].copy()")) (array->list (ks-run "[3, 1, 2].sort()")))
 	'(3 1 (3 1 2) (1 2 3)))
